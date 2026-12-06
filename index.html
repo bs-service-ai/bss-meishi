@@ -1,0 +1,800 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>BSS 名刺管理</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#2a1d14">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="BSS名刺">
+<style>
+:root{
+  --bg:#1c140e; --panel:#2a1d14; --panel2:#352519; --brass:#c9a227; --brass2:#e6c766;
+  --copper:#b8733a; --ink:#f1e4c8; --muted:#b9a684; --line:#5b4128; --danger:#c0503a; --ok:#6f9a4a;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);
+  font-family:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif;font-size:16px}
+body{background-image:radial-gradient(circle at 20% 0%,#3a2817 0,transparent 55%),radial-gradient(circle at 100% 100%,#2c1f12 0,transparent 50%);min-height:100vh}
+button,input,select,textarea{font:inherit;color:inherit}
+header{position:sticky;top:0;z-index:20;background:linear-gradient(#3b2a1a,#241810);border-bottom:3px double var(--brass);
+  padding:calc(8px + env(safe-area-inset-top)) 12px 8px;box-shadow:0 4px 12px #0008}
+.hrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+h1{margin:0;font-size:1.25rem;color:var(--brass2);letter-spacing:.08em;text-shadow:0 1px 0 #000;flex:1;white-space:nowrap}
+h1 .gear{display:inline-block;animation:spin 12s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.btn{background:linear-gradient(#5a3f22,#3a2814);border:1px solid var(--brass);color:var(--brass2);border-radius:6px;
+  padding:8px 12px;cursor:pointer;box-shadow:inset 0 1px 0 #ffffff22,0 2px 4px #0006;white-space:nowrap}
+.btn:active{transform:translateY(1px)}
+.btn.primary{background:linear-gradient(#b8892a,#7a5514);color:#1c140e;font-weight:bold}
+.btn.danger{border-color:var(--danger);color:#f0b0a0}
+.btn.small{padding:5px 9px;font-size:.85rem}
+.btn:disabled{opacity:.5}
+.search{display:flex;gap:6px;margin-top:8px}
+.search input{flex:1;min-width:0;background:#120c08;border:1px solid var(--line);border-radius:6px;padding:9px 10px;color:var(--ink)}
+.search select{background:#120c08;border:1px solid var(--line);border-radius:6px;padding:6px;color:var(--ink)}
+main{max-width:1100px;margin:0 auto;padding:12px 12px calc(40px + env(safe-area-inset-bottom))}
+.count{color:var(--muted);font-size:.85rem;margin:2px 2px 10px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+.card{background:linear-gradient(var(--panel2),var(--panel));border:1px solid var(--line);border-radius:10px;padding:10px;display:flex;gap:10px;
+  cursor:pointer;position:relative;box-shadow:0 3px 8px #0007}
+.card:hover{border-color:var(--brass)}
+.card::before,.card::after{content:"";position:absolute;width:7px;height:7px;border-radius:50%;background:radial-gradient(#e6c766,#6b4d12);top:5px}
+.card::before{left:5px}.card::after{right:5px}
+.thumb{width:110px;height:66px;flex:none;border-radius:4px;background:#0d0906;object-fit:cover;border:1px solid #000}
+.cinfo{min-width:0;flex:1}
+.ccomp{color:var(--muted);font-size:.82rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cname{font-size:1.1rem;font-weight:bold;color:var(--brass2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ctitle{font-size:.8rem;color:var(--ink);opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ctel{font-size:.8rem;color:var(--muted)}
+mark{background:#c9a22755;color:inherit;border-radius:2px}
+.view{display:none}.view.on{display:block}
+.panel{background:linear-gradient(var(--panel2),var(--panel));border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:14px;box-shadow:0 3px 10px #0007}
+.panel h2{margin:0 0 10px;font-size:1.05rem;color:var(--brass2);border-bottom:1px dashed var(--line);padding-bottom:6px}
+.sides{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:700px){.sides{grid-template-columns:1fr}}
+.side{border:1px dashed var(--line);border-radius:8px;padding:8px;text-align:center}
+.side .lbl{color:var(--brass2);font-weight:bold;margin-bottom:6px}
+.side img{max-width:100%;max-height:260px;border-radius:4px;background:#0d0906;display:block;margin:0 auto 6px}
+.side .ph{height:150px;display:flex;align-items:center;justify-content:center;color:var(--muted);background:#120c08;border-radius:4px;margin-bottom:6px}
+.side .tools{display:flex;gap:6px;justify-content:center;flex-wrap:wrap}
+.side label.chk{font-size:.85rem;color:var(--muted);display:inline-flex;gap:4px;align-items:center}
+.form{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
+.f label{display:block;font-size:.8rem;color:var(--muted);margin-bottom:3px}
+.f input,.f textarea{width:100%;background:#120c08;border:1px solid var(--line);border-radius:6px;padding:8px;color:var(--ink)}
+.f.wide{grid-column:1/-1}
+.f textarea{min-height:70px;resize:vertical}
+.actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-top:12px}
+.progress{height:10px;background:#120c08;border:1px solid var(--line);border-radius:6px;overflow:hidden;margin:8px 0;display:none}
+.progress div{height:100%;width:0;background:linear-gradient(90deg,var(--copper),var(--brass2));transition:width .2s}
+.status{font-size:.85rem;color:var(--muted);min-height:1.2em}
+.detail-imgs{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media(max-width:700px){.detail-imgs{grid-template-columns:1fr}}
+.detail-imgs img{width:100%;border-radius:6px;border:1px solid #000;cursor:zoom-in;background:#0d0906}
+table.kv{width:100%;border-collapse:collapse}
+table.kv th{width:7em;text-align:left;color:var(--muted);font-weight:normal;font-size:.85rem;vertical-align:top;padding:6px 4px;border-bottom:1px dotted var(--line)}
+table.kv td{padding:6px 4px;border-bottom:1px dotted var(--line);word-break:break-all}
+table.kv a{color:var(--brass2)}
+pre.ocr{white-space:pre-wrap;background:#120c08;border:1px solid var(--line);border-radius:6px;padding:8px;font-size:.8rem;color:var(--muted);max-height:220px;overflow:auto}
+.zoom{position:fixed;inset:0;background:#000d;z-index:50;display:none;align-items:center;justify-content:center;padding:10px}
+.zoom img{max-width:100%;max-height:100%}
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#3a2814;border:1px solid var(--brass);
+  color:var(--brass2);padding:10px 16px;border-radius:8px;z-index:60;display:none;box-shadow:0 4px 12px #000a}
+.empty{text-align:center;color:var(--muted);padding:40px 10px}
+.syncdot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#555;margin-right:4px;vertical-align:middle}
+.syncdot.on{background:var(--ok);box-shadow:0 0 6px var(--ok)}
+.help{font-size:.85rem;color:var(--muted);line-height:1.6}
+.help code{color:var(--brass2)}
+</style>
+</head>
+<body>
+<header>
+  <div class="hrow">
+    <h1><span class="gear">⚙</span> BSS 名刺管理</h1>
+    <button class="btn primary" id="btnNew">＋ 名刺を登録</button>
+    <button class="btn" id="btnSync"><span class="syncdot" id="syncDot"></span>同期</button>
+    <button class="btn" id="btnSettings">設定</button>
+  </div>
+  <div class="search" id="searchBar">
+    <input id="q" type="search" placeholder="検索(会社名・氏名・電話・住所・裏面の文字・メモ…)" autocomplete="off">
+    <select id="sort">
+      <option value="new">登録が新しい順</option>
+      <option value="company">会社名順</option>
+      <option value="name">氏名(よみ)順</option>
+    </select>
+  </div>
+</header>
+
+<main>
+  <!-- 一覧 -->
+  <section class="view on" id="vList">
+    <div class="count" id="count"></div>
+    <div class="grid" id="grid"></div>
+  </section>
+
+  <!-- 登録・編集 -->
+  <section class="view" id="vEdit">
+    <div class="panel">
+      <h2 id="editTitle">名刺を登録</h2>
+      <div class="sides">
+        <div class="side" data-side="front">
+          <div class="lbl">表 面</div>
+          <div class="ph">画像なし</div>
+          <img hidden>
+          <div class="tools">
+            <button class="btn small" data-act="file">ファイル選択</button>
+            <button class="btn small" data-act="camera">カメラ</button>
+            <button class="btn small" data-act="rotate">↻ 回転</button>
+            <button class="btn small danger" data-act="clear">消去</button>
+            <label class="chk"><input type="checkbox" data-act="vert">縦書き</label>
+          </div>
+        </div>
+        <div class="side" data-side="back">
+          <div class="lbl">裏 面</div>
+          <div class="ph">画像なし</div>
+          <img hidden>
+          <div class="tools">
+            <button class="btn small" data-act="file">ファイル選択</button>
+            <button class="btn small" data-act="camera">カメラ</button>
+            <button class="btn small" data-act="rotate">↻ 回転</button>
+            <button class="btn small danger" data-act="clear">消去</button>
+            <label class="chk"><input type="checkbox" data-act="vert">縦書き</label>
+          </div>
+        </div>
+      </div>
+      <p class="help">スキャナのPDF(2ページなら1枚目＝表、2枚目＝裏)や画像を選べます。表・裏の2ファイルを同時に選ぶと順に割り当てます。この画面に画像をドラッグ＆ドロップしても登録できます。</p>
+      <div class="actions" style="justify-content:flex-start">
+        <button class="btn primary" id="btnOcr">⚙ 文字を読み取る</button>
+        <span class="status" id="ocrStatus"></span>
+      </div>
+      <div class="progress" id="ocrProg"><div></div></div>
+    </div>
+
+    <div class="panel">
+      <h2>名刺の情報 <span class="help">(読み取り結果は必ず確認・修正してください)</span></h2>
+      <div class="form" id="form">
+        <div class="f"><label>会社名</label><input data-k="company"></div>
+        <div class="f"><label>部署</label><input data-k="dept"></div>
+        <div class="f"><label>役職</label><input data-k="title"></div>
+        <div class="f"><label>氏名</label><input data-k="name"></div>
+        <div class="f"><label>よみ(ふりがな)</label><input data-k="kana"></div>
+        <div class="f"><label>電話</label><input data-k="tel" inputmode="tel"></div>
+        <div class="f"><label>携帯</label><input data-k="mobile" inputmode="tel"></div>
+        <div class="f"><label>FAX</label><input data-k="fax" inputmode="tel"></div>
+        <div class="f"><label>メール</label><input data-k="email" inputmode="email"></div>
+        <div class="f"><label>URL</label><input data-k="url" inputmode="url"></div>
+        <div class="f"><label>郵便番号</label><input data-k="zip"></div>
+        <div class="f wide"><label>住所</label><input data-k="address"></div>
+        <div class="f"><label>名刺交換日</label><input data-k="metDate" type="date"></div>
+        <div class="f"><label>タグ(スペース区切り)</label><input data-k="tags" placeholder="例: 取引先 発電機 展示会"></div>
+        <div class="f wide"><label>メモ</label><textarea data-k="memo"></textarea></div>
+        <div class="f wide"><label>読み取った全文(検索対象・修正可)</label><textarea data-k="ocrText" style="min-height:110px"></textarea></div>
+      </div>
+      <div class="actions">
+        <button class="btn" id="btnCancel">キャンセル</button>
+        <button class="btn primary" id="btnSave">保存</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 詳細 -->
+  <section class="view" id="vDetail">
+    <div class="panel">
+      <div class="actions" style="justify-content:space-between;margin:0 0 10px">
+        <button class="btn" id="btnBack">← 一覧へ</button>
+        <span>
+          <button class="btn" id="btnEdit">編集</button>
+          <button class="btn danger" id="btnDelete">削除</button>
+        </span>
+      </div>
+      <div class="detail-imgs" id="dImgs"></div>
+    </div>
+    <div class="panel">
+      <table class="kv" id="dTable"></table>
+    </div>
+    <div class="panel" id="dOcrPanel">
+      <h2>読み取った全文</h2>
+      <pre class="ocr" id="dOcr"></pre>
+    </div>
+  </section>
+
+  <!-- 設定 -->
+  <section class="view" id="vSettings">
+    <div class="panel">
+      <h2>Googleドライブ同期</h2>
+      <div class="f wide"><label>OAuth クライアントID</label><input id="clientId" placeholder="xxxxxxxx.apps.googleusercontent.com"></div>
+      <div class="actions" style="justify-content:flex-start">
+        <button class="btn primary" id="btnSaveClient">保存してログイン</button>
+        <button class="btn" id="btnSyncNow">今すぐ同期</button>
+        <button class="btn" id="btnLogout">ログアウト</button>
+      </div>
+      <p class="status" id="syncStatus"></p>
+      <p class="help">
+        名刺データはこのアプリ専用の非公開領域(Googleドライブのアプリデータフォルダ)に保存され、PC・スマホ・iPadで同じGoogleアカウントにログインすると同期されます。<br>
+        クライアントIDは Google Cloud Console の「APIとサービス → 認証情報」で作成した「ウェブアプリケーション」用のものを使います。
+        「承認済みの JavaScript 生成元」にこのアプリを公開しているURL(例: <code>https://ユーザー名.github.io</code>)を追加し、Google Drive API を有効にしてください。
+        他のBSSアプリで使っているクライアントIDがあれば、そのまま流用できます。
+      </p>
+    </div>
+    <div class="panel">
+      <h2>バックアップ・移行</h2>
+      <div class="actions" style="justify-content:flex-start">
+        <button class="btn" id="btnExportJson">バックアップ保存(画像込み)</button>
+        <button class="btn" id="btnImportJson">バックアップから復元</button>
+        <button class="btn" id="btnExportCsv">CSV書き出し(文字情報のみ)</button>
+        <button class="btn" id="btnImportCsv">CSV取り込み(Eight等)</button>
+      </div>
+      <p class="help">CSV取り込みは1行目の見出し(会社名・氏名・部署・役職・電話・携帯・FAX・メール・住所など)から自動で項目を判定します。Eightから書き出したCSVもそのまま取り込めます(画像は付きません)。</p>
+      <p class="status" id="dataStatus"></p>
+    </div>
+    <div class="panel">
+      <h2>読み取りについて</h2>
+      <p class="help">文字の読み取りはこの端末の中だけで行い、画像を外部に送信しません。初回だけ日本語の読み取りデータ(数MB)をダウンロードするため、少し時間がかかります。<br>
+      縦書きの名刺は、その面の「縦書き」にチェックを入れてから読み取ってください。傾いている・横倒しの画像は「回転」で正しい向きにしてから読み取ると精度が上がります。</p>
+      <div class="actions" style="justify-content:flex-start"><button class="btn" id="btnCloseSettings">← 一覧へ</button></div>
+    </div>
+  </section>
+</main>
+
+<div class="zoom" id="zoom"><img id="zoomImg"></div>
+<div class="toast" id="toast"></div>
+<input type="file" id="fileIn" accept="image/*,application/pdf" multiple hidden>
+<input type="file" id="camIn" accept="image/*" capture="environment" hidden>
+<input type="file" id="jsonIn" accept="application/json,.json" hidden>
+<input type="file" id="csvIn" accept=".csv,text/csv" hidden>
+
+<script>
+/* ================= 抽出ロジック(EXTRACT-START) ================= */
+const CJK = '　-ヿ㐀-鿿豈-﫿！-｠';
+function cleanLine(t){
+  t = (t||'').normalize('NFKC');
+  // 日本語文字間の余分な空白を除去
+  t = t.replace(new RegExp('(['+CJK+'])\\s+(?=['+CJK+'])','g'),'$1');
+  t = t.replace(/\s{2,}/g,' ').trim();
+  return t;
+}
+const RE_EMAIL = /[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}/;
+const RE_URL = /((https?:\/\/)?(www\.)[A-Za-z0-9.\-]+\.[A-Za-z]{2,}[^\s]*|https?:\/\/[^\s]+)/i;
+const RE_PHONE = /(\+81[\s\-]?)?\(?0\d{1,4}\)?[\s\-‐ー−]?\d{1,4}[\s\-‐ー−]?\d{3,4}/g;
+const RE_ZIP = /〒\s*(\d{3})\s*[\-‐ー−]?\s*(\d{4})|(?:^|\s)(\d{3})[\-‐ー−](\d{4})(?=\s|$)/;
+const RE_COMPANY = /(株式会社|有限会社|合同会社|合資会社|\(株\)|\(有\)|㈱|㈲|協同組合|組合|法人|協会|事務所|商会|商店|工業|製作所|Co\.,?|Inc\.?|Corp|Corporation|Ltd|LLC|K\.K\.)/i;
+const RE_TITLE = /(代表取締役|取締役|代表|社長|副社長|専務|常務|会長|執行役員|理事長|理事|所長|工場長|支店長|店長|部長|次長|課長|係長|主任|主査|リーダー|マネージャー|マネジャー|チーフ|担当|営業|技術|顧問|室長|センター長|CEO|COO|CTO|Manager|Director|President)/;
+const RE_DEPT = /(本部|事業部|部|課|室|グループ|チーム|センター|支店|営業所|出張所|工場|Division|Department|Dept)/;
+const RE_PREF = /(北海道|東京都|大阪府|京都府|..県|...県)/;
+const RE_ADDR = /(都|道|府|県).*(市|区|町|村|郡)|(市|区|郡).*(町|村|丁目|番地|\d)/;
+
+function fmtPhone(s){ return s.replace(/^\((\d+)\)\s*/,'$1-').replace(/\)\s*/g,'-').replace(/[\s‐ー−]/g,'-').replace(/^\+81-?/,'0').replace(/--+/g,'-'); }
+
+/** lines: [{text, h}] h=文字の高さ(px) */
+function extractFields(lines){
+  const r = {company:'',dept:'',title:'',name:'',tel:'',mobile:'',fax:'',email:'',url:'',zip:'',address:''};
+  const rest = [];
+  lines = lines.map(l=>({text:cleanLine(l.text), h:l.h||0})).filter(l=>l.text.length>0);
+  for(let i=0;i<lines.length;i++){
+    let t = lines[i].text, used = false;
+    const em = t.match(RE_EMAIL);
+    if(em){ if(!r.email) r.email = em[0]; t = t.replace(em[0],' '); used = true; }
+    const um = t.match(RE_URL);
+    if(um && !RE_EMAIL.test(um[0])){ if(!r.url) r.url = um[0].replace(/[、,]$/,''); t = t.replace(um[0],' '); used = true; }
+    // 郵便番号
+    const zm = t.match(RE_ZIP);
+    if(zm && (t.includes('〒') || RE_ADDR.test(t) || (lines[i+1] && RE_ADDR.test(lines[i+1].text)))){
+      if(!r.zip) r.zip = (zm[1]||zm[3])+'-'+(zm[2]||zm[4]);
+      t = t.replace(zm[0],' ').trim(); used = true;
+    }
+    // 電話・FAX・携帯 (行内に複数ある場合も)
+    const phones = [];
+    let pm; RE_PHONE.lastIndex = 0;
+    while((pm = RE_PHONE.exec(t))){ if(pm[0].replace(/\D/g,'').length>=9) phones.push({s:pm[0], idx:pm.index}); }
+    if(phones.length){
+      for(const p of phones){
+        const before = t.slice(Math.max(0,p.idx-8), p.idx);
+        const num = fmtPhone(p.s.trim());
+        const digits = num.replace(/\D/g,'');
+        if(/fax|ファクス|ファックス|\bF\b|F[\.:\s]*$/i.test(before)){ if(!r.fax) r.fax = num; }
+        else if(/^0[789]0/.test(digits) || /携帯|mobile|cell|\bM\b|M[\.:\s]*$/i.test(before)){ if(!r.mobile) r.mobile = num; }
+        else { if(!r.tel) r.tel = num; else if(!r.fax && /fax/i.test(t)) r.fax = num; }
+      }
+      for(const p of phones) t = t.replace(p.s,' ');
+      t = t.replace(/(TEL|Tel|tel|FAX|Fax|fax|電話|携帯|Mobile|mobile|ファクス|[TFM])[\s\.:：\/]*/g,' ').trim();
+      used = true;
+      if(t.replace(/[\s\-\/|:：・]/g,'').length < 2) continue;
+    }
+    // 住所
+    if(!r.address && (RE_PREF.test(t) || RE_ADDR.test(t)) && /[0-9丁目番地号]/.test(t) && !RE_COMPANY.test(t.replace(/(本社|営業所|工場)/,''))){
+      r.address = t.replace(/^(住所|所在地|本社)[\s:：]*/,'').trim();
+      // 住所の続き(ビル名など)
+      const nx = lines[i+1];
+      if(nx && /(ビル|マンション|ハイツ|\d+F|\d+階|号室)/.test(nx.text) && !RE_PHONE.test(nx.text)){ r.address += ' ' + nx.text; i++; }
+      RE_PHONE.lastIndex = 0;
+      continue;
+    }
+    if(used && t.replace(/[\s\-\/|:：・]/g,'').length < 2) continue;
+    rest.push({text:t.trim(), h:lines[i].h});
+  }
+  // 会社名
+  const ci = rest.findIndex(l=>RE_COMPANY.test(l.text));
+  if(ci>=0){ r.company = rest[ci].text; rest.splice(ci,1); }
+  // 役職・部署(+同じ行に氏名があれば分離)
+  const cand = [];
+  const TW = '代表取締役社長|代表取締役|取締役社長|取締役|代表社員|代表|副社長|社長|専務|常務|会長|執行役員|理事長|理事|所長|工場長|支店長|店長|部長|次長|課長|係長|主任|主査|室長|センター長|リーダー|マネージャー|マネジャー|チーフ|顧問|営業担当|担当';
+  const RE_TITLE_HEAD = new RegExp('^((?:[^\\s]{0,12}?(?:'+TW+'))+)\\s*([一-龥々ぁ-んァ-ヶー]{2,6}|[A-Za-z][A-Za-z\\. ]{2,30})$');
+  for(const l of rest){
+    const t = l.text;
+    const hm = t.match(RE_TITLE_HEAD);
+    if(hm && t.length <= 30){
+      const head = hm[1];
+      // 頭の部分を部署と役職に分ける(例: 営業部課長 → 営業部 / 課長)
+      const tm = head.match(new RegExp('(?:'+TW+')+$'));
+      const tt = tm ? tm[0] : head, dd = head.slice(0, head.length-tt.length).trim();
+      if(!r.title) r.title = tt;
+      if(dd && !r.dept) r.dept = dd;
+      cand.push({text:hm[2].trim(), h:l.h, fromTitle:true});
+      continue;
+    }
+    if(t.length<=25 && RE_DEPT.test(t) && /(部|課|室|グループ|チーム|センター|支店|営業所|出張所|工場|本部)$/.test(t.replace(/\s/g,''))){
+      if(!r.dept) r.dept = t; else cand.push(l);
+      continue;
+    }
+    if(t.length<=15 && new RegExp('^(?:'+TW+'|CEO|COO|CTO|Manager|Director|President|[\\s・/])+$').test(t)){
+      if(!r.title) r.title = t; continue;
+    }
+    cand.push(l);
+  }
+  // 氏名: 短い行の中で文字が最も大きい行
+  const nameCand = cand.filter(l=>{
+    const s = l.text.replace(/\s/g,'');
+    if(s.length<2 || s.length>12) return false;
+    if(/\d/.test(s)) return false;
+    return new RegExp('^[一-龥々ぁ-んァ-ヶーA-Za-z\\.・]+$').test(s);
+  });
+  if(nameCand.length){
+    nameCand.sort((a,b)=> (b.h - a.h) || (/[一-龥]/.test(b.text) - /[一-龥]/.test(a.text)));
+    r.name = nameCand[0].text;
+  }
+  return r;
+}
+/** 表面の結果を優先し、裏面からは空欄の連絡先だけ補う */
+function mergeFields(front, back){
+  const r = Object.assign({}, front);
+  if(back){
+    // 裏面は英語表記や事業内容のことが多いので、連絡先だけを補う
+    for(const k of ['tel','mobile','fax','email','url','zip','address']){
+      if(!r[k] && back[k]) r[k] = back[k];
+    }
+    if(!r.company && back.company && /[一-龥ぁ-んァ-ヶ]/.test(back.company)) r.company = back.company;
+  }
+  return r;
+}
+/* ================= EXTRACT-END ================= */
+
+/* ================= DB (IndexedDB) ================= */
+const DB_NAME='bss-meishi', STORE='cards';
+let db;
+function openDB(){
+  return new Promise((res,rej)=>{
+    const rq = indexedDB.open(DB_NAME,1);
+    rq.onupgradeneeded = e=>{ e.target.result.createObjectStore(STORE,{keyPath:'id'}); };
+    rq.onsuccess = e=>{ db = e.target.result; res(db); };
+    rq.onerror = e=>rej(e);
+  });
+}
+function tx(mode){ return db.transaction(STORE,mode).objectStore(STORE); }
+function dbAll(){ return new Promise(r=>{ const q=tx('readonly').getAll(); q.onsuccess=()=>r(q.result||[]); }); }
+function dbPut(o){ return new Promise((r,j)=>{ const q=tx('readwrite').put(o); q.onsuccess=()=>r(); q.onerror=j; }); }
+function dbGet(id){ return new Promise(r=>{ const q=tx('readonly').get(id); q.onsuccess=()=>r(q.result); }); }
+
+let cards = [];
+async function reload(){ cards = await dbAll(); renderList(); }
+
+/* ================= 共通 ================= */
+const $ = s=>document.querySelector(s);
+const FIELDS = ['company','dept','title','name','kana','tel','mobile','fax','email','url','zip','address','metDate','tags','memo','ocrText'];
+const LABELS = {company:'会社名',dept:'部署',title:'役職',name:'氏名',kana:'よみ',tel:'電話',mobile:'携帯',fax:'FAX',email:'メール',url:'URL',zip:'郵便番号',address:'住所',metDate:'名刺交換日',tags:'タグ',memo:'メモ'};
+function toast(m,ms=2200){ const t=$('#toast'); t.textContent=m; t.style.display='block'; clearTimeout(t._t); t._t=setTimeout(()=>t.style.display='none',ms); }
+function esc(s){ return (s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function uid(){ return Date.now().toString(36)+Math.random().toString(36).slice(2,8); }
+function norm(s){ return (s||'').normalize('NFKC').toLowerCase().replace(/[\s\-‐−–()（）]/g,'')
+  .replace(/[ァ-ヶ]/g,c=>String.fromCharCode(c.charCodeAt(0)-0x60)); }
+function show(v){ document.querySelectorAll('.view').forEach(e=>e.classList.toggle('on', e.id===v));
+  $('#searchBar').style.display = v==='vList' ? 'flex':'none'; window.scrollTo(0,0); }
+
+/* ================= 一覧・検索 ================= */
+function searchText(c){ return norm([c.company,c.dept,c.title,c.name,c.kana,c.tel,c.mobile,c.fax,c.email,c.url,c.zip,c.address,c.tags,c.memo,c.ocrText].join(' ')); }
+function hl(text, terms){
+  let h = esc(text||'');
+  for(const t of terms){ if(!t) continue;
+    const re = new RegExp(esc(t).replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'gi'); h = h.replace(re,m=>'<mark>'+m+'</mark>'); }
+  return h;
+}
+function renderList(){
+  const raw = $('#q').value.trim();
+  const terms = raw.split(/[\s　]+/).filter(Boolean);
+  const nterms = terms.map(norm);
+  let list = cards.filter(c=>!c.deleted);
+  if(nterms.length) list = list.filter(c=>{ const s = c._s || (c._s = searchText(c)); return nterms.every(t=>s.includes(t)); });
+  const sort = $('#sort').value;
+  const coll = new Intl.Collator('ja');
+  if(sort==='new') list.sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
+  if(sort==='company') list.sort((a,b)=>coll.compare(a.company||'ん',b.company||'ん'));
+  if(sort==='name') list.sort((a,b)=>coll.compare(a.kana||a.name||'ん',b.kana||b.name||'ん'));
+  const total = cards.filter(c=>!c.deleted).length;
+  $('#count').textContent = nterms.length ? `${list.length}件 / 全${total}件` : `全${total}件`;
+  const g = $('#grid');
+  if(!list.length){ g.innerHTML = `<div class="empty">${total? '該当する名刺がありません' : '「＋ 名刺を登録」から最初の名刺を登録してください'}</div>`; return; }
+  g.innerHTML = list.slice(0,500).map(c=>`
+    <div class="card" data-id="${c.id}">
+      ${c.front ? `<img class="thumb" src="${c.thumb||c.front}" loading="lazy">` : `<div class="thumb"></div>`}
+      <div class="cinfo">
+        <div class="ccomp">${hl(c.company,terms)}</div>
+        <div class="cname">${hl(c.name||'(氏名未入力)',terms)}</div>
+        <div class="ctitle">${hl([c.dept,c.title].filter(Boolean).join(' '),terms)}</div>
+        <div class="ctel">${hl(c.tel||c.mobile||c.email||'',terms)}</div>
+      </div>
+    </div>`).join('');
+}
+$('#q').addEventListener('input', renderList);
+$('#sort').addEventListener('change', renderList);
+$('#grid').addEventListener('click', e=>{ const c = e.target.closest('.card'); if(c) openDetail(c.dataset.id); });
+
+/* ================= 詳細 ================= */
+let curId = null;
+async function openDetail(id){
+  const c = await dbGet(id); if(!c) return;
+  curId = id;
+  $('#dImgs').innerHTML = ['front','back'].filter(s=>c[s]).map(s=>`<div><div class="help">${s==='front'?'表面':'裏面'}</div><img src="${c[s]}"></div>`).join('') || '<div class="help">画像なし</div>';
+  const rows = [];
+  for(const k of ['company','dept','title','name','kana','tel','mobile','fax','email','url','zip','address','metDate','tags','memo']){
+    if(!c[k]) continue;
+    let v = esc(c[k]);
+    if(k==='tel'||k==='mobile') v = `<a href="tel:${esc(c[k].replace(/[^\d+]/g,''))}">${v}</a>`;
+    if(k==='email') v = `<a href="mailto:${esc(c[k])}">${v}</a>`;
+    if(k==='url') v = `<a href="${esc(/^https?:/.test(c[k])?c[k]:'https://'+c[k])}" target="_blank" rel="noopener">${v}</a>`;
+    if(k==='address') v = `${v}<br><a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(c.address)}" target="_blank" rel="noopener">地図で開く</a>`;
+    if(k==='memo') v = v.replace(/\n/g,'<br>');
+    rows.push(`<tr><th>${LABELS[k]}</th><td>${v}</td></tr>`);
+  }
+  $('#dTable').innerHTML = rows.join('') || '<tr><td>情報なし</td></tr>';
+  $('#dOcr').textContent = c.ocrText || '';
+  $('#dOcrPanel').style.display = c.ocrText ? '' : 'none';
+  show('vDetail');
+}
+$('#dImgs').addEventListener('click', e=>{ if(e.target.tagName==='IMG'){ $('#zoomImg').src=e.target.src; $('#zoom').style.display='flex'; }});
+$('#zoom').addEventListener('click', ()=>$('#zoom').style.display='none');
+$('#btnBack').onclick = ()=>show('vList');
+$('#btnEdit').onclick = async()=>openEdit(await dbGet(curId));
+$('#btnDelete').onclick = async()=>{
+  if(!confirm('この名刺を削除しますか?(同期している他の端末からも削除されます)')) return;
+  const c = await dbGet(curId);
+  await dbPut({id:c.id, driveId:c.driveId, deleted:true, updatedAt:Date.now()});
+  await reload(); show('vList'); toast('削除しました'); autoSync();
+};
+
+/* ================= 画像処理 ================= */
+function loadImg(src){ return new Promise((r,j)=>{ const i=new Image(); i.onload=()=>r(i); i.onerror=j; i.src=src; }); }
+function fileToDataURL(f){ return new Promise(r=>{ const fr=new FileReader(); fr.onload=()=>r(fr.result); fr.readAsDataURL(f); }); }
+async function resizeDataURL(src, max, q=0.85, rot=0){
+  const img = await loadImg(src);
+  let w=img.naturalWidth, h=img.naturalHeight; const s=Math.min(1, max/Math.max(w,h)); w=Math.round(w*s); h=Math.round(h*s);
+  const cv=document.createElement('canvas'); const r=((rot%360)+360)%360;
+  cv.width = (r===90||r===270)?h:w; cv.height=(r===90||r===270)?w:h;
+  const cx=cv.getContext('2d'); cx.fillStyle='#fff'; cx.fillRect(0,0,cv.width,cv.height);
+  cx.translate(cv.width/2,cv.height/2); cx.rotate(r*Math.PI/180); cx.drawImage(img,-w/2,-h/2,w,h);
+  return cv.toDataURL('image/jpeg',q);
+}
+let pdfjsReady=null;
+function loadScript(src){ return new Promise((r,j)=>{ const s=document.createElement('script'); s.src=src; s.onload=r; s.onerror=()=>j(new Error('読み込み失敗: '+src)); document.head.appendChild(s); }); }
+async function pdfToImages(file){
+  if(!pdfjsReady) pdfjsReady = loadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js').then(()=>{
+    pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'; });
+  await pdfjsReady;
+  const pdf = await pdfjsLib.getDocument({data: await file.arrayBuffer()}).promise;
+  const out=[];
+  for(let p=1;p<=Math.min(pdf.numPages,2);p++){
+    const page = await pdf.getPage(p); const vp0 = page.getViewport({scale:1});
+    const scale = Math.min(4, 2000/Math.max(vp0.width,vp0.height)); const vp = page.getViewport({scale});
+    const cv=document.createElement('canvas'); cv.width=vp.width; cv.height=vp.height;
+    await page.render({canvasContext:cv.getContext('2d'), viewport:vp}).promise;
+    out.push(cv.toDataURL('image/jpeg',0.92));
+  }
+  return out;
+}
+
+/* ================= 登録・編集 ================= */
+let edit = null; // {id, front, back, rot:{front,back}, vert:{front,back}}
+let pickSide = 'front';
+function sideEl(s){ return document.querySelector(`.side[data-side="${s}"]`); }
+function renderSides(){
+  for(const s of ['front','back']){
+    const el = sideEl(s), img = el.querySelector('img'), ph = el.querySelector('.ph');
+    if(edit[s]){ img.src = edit[s]; img.hidden=false; ph.style.display='none'; } else { img.hidden=true; ph.style.display='flex'; }
+    el.querySelector('[data-act="vert"]').checked = !!edit.vert[s];
+  }
+}
+function openEdit(c){
+  edit = {id: c?c.id:null, front:c?c.front:null, back:c?c.back:null, vert:{front:false,back:false}, orig:c||null};
+  $('#editTitle').textContent = c ? '名刺を編集' : '名刺を登録';
+  for(const inp of document.querySelectorAll('#form [data-k]')){
+    const k = inp.dataset.k; inp.value = c ? (c[k]||'') : (k==='metDate' ? new Date().toISOString().slice(0,10) : '');
+  }
+  $('#ocrStatus').textContent=''; $('#ocrProg').style.display='none';
+  renderSides(); show('vEdit');
+}
+async function setImages(dataURLs){
+  const order = edit.front && !edit.back && dataURLs.length===1 ? ['back'] : (dataURLs.length>1 ? ['front','back'] : [pickSide]);
+  for(let i=0;i<order.length && i<dataURLs.length;i++) edit[order[i]] = await resizeDataURL(dataURLs[i], 2000, 0.9);
+  renderSides();
+}
+async function handleFiles(files, forceSide){
+  const urls=[];
+  for(const f of files){
+    try{
+      if(f.type==='application/pdf' || /\.pdf$/i.test(f.name)){ $('#ocrStatus').textContent='PDFを読み込み中…'; urls.push(...await pdfToImages(f)); $('#ocrStatus').textContent=''; }
+      else urls.push(await fileToDataURL(f));
+    }catch(err){ toast('読み込めませんでした: '+f.name); console.error(err); }
+  }
+  if(!urls.length) return;
+  if(forceSide && urls.length===1){ edit[forceSide] = await resizeDataURL(urls[0],2000,0.9); renderSides(); }
+  else await setImages(urls.slice(0,2));
+}
+document.querySelectorAll('.side').forEach(el=>{
+  const s = el.dataset.side;
+  el.addEventListener('click', async e=>{
+    const a = e.target.dataset.act; if(!a) return;
+    pickSide = s;
+    if(a==='file'){ $('#fileIn').dataset.side=s; $('#fileIn').click(); }
+    if(a==='camera'){ $('#camIn').dataset.side=s; $('#camIn').click(); }
+    if(a==='rotate' && edit[s]){ edit[s] = await resizeDataURL(edit[s], 2000, 0.9, 90); renderSides(); }
+    if(a==='clear'){ edit[s]=null; renderSides(); }
+    if(a==='vert') edit.vert[s] = e.target.checked;
+  });
+});
+$('#fileIn').onchange = async e=>{ const f=[...e.target.files]; e.target.value=''; await handleFiles(f, f.length===1 ? e.target.dataset.side : null); };
+$('#camIn').onchange = async e=>{ const f=[...e.target.files]; e.target.value=''; await handleFiles(f, e.target.dataset.side); };
+$('#vEdit').addEventListener('dragover', e=>e.preventDefault());
+$('#vEdit').addEventListener('drop', async e=>{ e.preventDefault(); const side = e.target.closest('.side'); const f=[...e.dataTransfer.files];
+  await handleFiles(f, side && f.length===1 ? side.dataset.side : null); });
+
+$('#btnNew').onclick = ()=>openEdit(null);
+$('#btnCancel').onclick = ()=>{ if(edit && edit.orig) openDetail(edit.orig.id); else show('vList'); };
+
+$('#btnSave').onclick = async()=>{
+  const now = Date.now();
+  const c = Object.assign({}, edit.orig||{}, {id: edit.id||uid(), front:edit.front, back:edit.back, updatedAt:now});
+  if(!c.createdAt) c.createdAt = now;
+  for(const inp of document.querySelectorAll('#form [data-k]')) c[inp.dataset.k] = inp.value.trim();
+  if(!c.name && !c.company && !c.front){ toast('画像か会社名・氏名を入力してください'); return; }
+  c.thumb = c.front ? await resizeDataURL(c.front, 360, 0.7) : null;
+  delete c._s; delete c.deleted;
+  await dbPut(c); await reload(); toast('保存しました'); openDetail(c.id); autoSync();
+};
+
+/* ================= OCR (Tesseract.js / 端末内処理) ================= */
+let tessReady=null; const workers={};
+async function getWorker(vert){
+  if(!tessReady) tessReady = loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js');
+  await tessReady;
+  const key = vert?'v':'h';
+  if(!workers[key]){
+    workers[key] = (async()=>{
+      const w = await Tesseract.createWorker(vert ? 'jpn_vert' : 'jpn+eng', 1, {
+        logger: m=>{ if(m.status==='recognizing text') setProg(m.progress); else if(/load|initializ/.test(m.status)) $('#ocrStatus').textContent='読み取りの準備中(初回はデータをダウンロードします)…'; }
+      });
+      await w.setParameters({ tessedit_pageseg_mode: vert ? '5' : '3', preserve_interword_spaces:'1' });
+      return w;
+    })();
+  }
+  return workers[key];
+}
+let progBase=0, progSpan=1;
+function setProg(p){ $('#ocrProg').firstElementChild.style.width = Math.round((progBase+p*progSpan)*100)+'%'; }
+async function prepForOcr(src){
+  // 拡大・グレースケール化
+  const img = await loadImg(src);
+  let w=img.naturalWidth, h=img.naturalHeight; const s = Math.min(3, 2200/Math.max(w,h)); w=Math.round(w*s); h=Math.round(h*s);
+  const cv=document.createElement('canvas'); cv.width=w; cv.height=h; const cx=cv.getContext('2d');
+  cx.drawImage(img,0,0,w,h); const d=cx.getImageData(0,0,w,h), a=d.data;
+  for(let i=0;i<a.length;i+=4){ let g=0.299*a[i]+0.587*a[i+1]+0.114*a[i+2]; a[i]=a[i+1]=a[i+2]=g; }
+  cx.putImageData(d,0,0); return cv;
+}
+async function ocrSide(src, vert){
+  const w = await getWorker(vert);
+  const cv = await prepForOcr(src);
+  const {data} = await w.recognize(cv);
+  const lines = (data.lines||[]).map(l=>({text:l.text, h: vert ? (l.bbox.x1-l.bbox.x0) : (l.bbox.y1-l.bbox.y0)}));
+  const text = lines.map(l=>cleanLine(l.text)).filter(Boolean).join('\n');
+  return {lines, text};
+}
+$('#btnOcr').onclick = async()=>{
+  const sides = ['front','back'].filter(s=>edit[s]);
+  if(!sides.length){ toast('先に画像を取り込んでください'); return; }
+  const btn=$('#btnOcr'); btn.disabled=true; $('#ocrProg').style.display='block'; setProg(0);
+  try{
+    const res = {};
+    for(let i=0;i<sides.length;i++){
+      progBase=i/sides.length; progSpan=1/sides.length;
+      $('#ocrStatus').textContent = (sides[i]==='front'?'表面':'裏面')+'を読み取り中…';
+      res[sides[i]] = await ocrSide(edit[sides[i]], edit.vert[sides[i]]);
+    }
+    setProg(1);
+    const f = res.front ? extractFields(res.front.lines) : null;
+    const b = res.back ? extractFields(res.back.lines) : null;
+    const m = f ? mergeFields(f,b) : mergeFields(b||{}, null);
+    const overwrite = !edit.orig || confirm('読み取った内容で入力欄を上書きしますか?\n(キャンセル＝空欄だけ埋める)');
+    for(const inp of document.querySelectorAll('#form [data-k]')){
+      const k = inp.dataset.k; if(!(k in m)) continue;
+      if(m[k] && (overwrite || !inp.value)) inp.value = m[k];
+    }
+    const full = [res.front?'【表面】\n'+res.front.text:'', res.back?'【裏面】\n'+res.back.text:''].filter(Boolean).join('\n\n');
+    $('#form [data-k="ocrText"]').value = full;
+    $('#ocrStatus').textContent = '読み取り完了。内容を確認・修正して保存してください。';
+  }catch(err){ console.error(err); $('#ocrStatus').textContent='読み取りに失敗しました(初回はネット接続が必要です): '+err.message; }
+  btn.disabled=false; setTimeout(()=>$('#ocrProg').style.display='none',800);
+};
+
+/* ================= Googleドライブ同期 (appDataFolder) ================= */
+const SCOPE='https://www.googleapis.com/auth/drive.appdata';
+let token=null, tokenExp=0, tokenClient=null, gisReady=null, syncing=false;
+function setDot(){ $('#syncDot').classList.toggle('on', !!token && Date.now()<tokenExp); }
+async function ensureGis(){ if(!gisReady) gisReady = loadScript('https://accounts.google.com/gsi/client'); await gisReady; }
+async function getToken(interactive){
+  if(token && Date.now()<tokenExp-60000) return token;
+  const cid = localStorage.getItem('bssm_client'); if(!cid){ if(interactive){ toast('設定でクライアントIDを入力してください'); show('vSettings'); } return null; }
+  await ensureGis();
+  return new Promise(res=>{
+    tokenClient = google.accounts.oauth2.initTokenClient({client_id:cid, scope:SCOPE,
+      callback: r=>{ if(r.access_token){ token=r.access_token; tokenExp=Date.now()+(r.expires_in||3600)*1000; localStorage.setItem('bssm_signed','1'); setDot(); res(token);} else res(null); },
+      error_callback: ()=>res(null)});
+    tokenClient.requestAccessToken({prompt: localStorage.getItem('bssm_signed') ? '' : 'consent'});
+  });
+}
+async function gapi(url, opt={}){
+  const r = await fetch(url, Object.assign({}, opt, {headers:Object.assign({Authorization:'Bearer '+token}, opt.headers||{})}));
+  if(!r.ok) throw new Error('Drive '+r.status+' '+(await r.text()).slice(0,200));
+  return r;
+}
+async function listRemote(){
+  const out=[]; let pt='';
+  do{
+    const r = await gapi('https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&pageSize=1000&fields=nextPageToken,files(id,name,appProperties)'+(pt?'&pageToken='+pt:''));
+    const j = await r.json(); out.push(...j.files); pt = j.nextPageToken||'';
+  }while(pt);
+  return out;
+}
+async function upload(c){
+  const body = Object.assign({}, c); delete body._s; delete body.driveId;
+  const meta = {appProperties:{cid:c.id, updatedAt:String(c.updatedAt)}};
+  if(!c.driveId){ meta.name='card_'+c.id+'.json'; meta.parents=['appDataFolder']; }
+  const bd='bssm'+Math.random().toString(36).slice(2);
+  const payload = `--${bd}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n--${bd}\r\nContent-Type: application/json\r\n\r\n${JSON.stringify(body)}\r\n--${bd}--`;
+  const url = c.driveId ? `https://www.googleapis.com/upload/drive/v3/files/${c.driveId}?uploadType=multipart&fields=id`
+                        : 'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id';
+  const r = await gapi(url,{method:c.driveId?'PATCH':'POST', headers:{'Content-Type':'multipart/related; boundary='+bd}, body:payload});
+  return (await r.json()).id;
+}
+async function sync(interactive){
+  if(syncing) return;
+  if(!await getToken(interactive)) return;
+  syncing=true; const st=$('#syncStatus'); st.textContent='同期中…'; $('#btnSync').disabled=true;
+  try{
+    const remote = await listRemote();
+    const local = await dbAll(); const lmap = new Map(local.map(c=>[c.id,c]));
+    let down=0, up=0;
+    for(const f of remote){
+      const cid = (f.appProperties&&f.appProperties.cid) || f.name.replace(/^card_|\.json$/g,'');
+      const rU = +(f.appProperties&&f.appProperties.updatedAt||0);
+      const l = lmap.get(cid);
+      if(!l || (l.updatedAt||0) < rU){
+        const c = await (await gapi(`https://www.googleapis.com/drive/v3/files/${f.id}?alt=media`)).json();
+        c.driveId = f.id; await dbPut(c); down++;
+      }else if(l && !l.driveId){ l.driveId=f.id; await dbPut(l); }
+      if(l) l._remoteU = rU;
+      lmap.delete(cid); if(l) l._seen=true;
+    }
+    for(const l of local){
+      let need;
+      if(l._seen) need = (l.updatedAt||0) > (l._remoteU||0);
+      else need = !l.deleted;            // ドライブに無い → 新規送信(削除済みは送らない)
+      if(!need) continue;
+      const cur = await dbGet(l.id);
+      if(!l._seen) delete cur.driveId;   // ドライブ側で消えていた場合は作り直す
+      cur.driveId = await upload(cur); await dbPut(cur); up++;
+    }
+    st.textContent = `同期完了(受信${down}件・送信${up}件) ${new Date().toLocaleTimeString()}`;
+    if(down||up) await reload();
+    if(interactive) toast(`同期しました(受信${down}・送信${up})`);
+  }catch(err){ console.error(err); st.textContent='同期エラー: '+err.message; if(/401/.test(err.message)){ token=null; setDot(); } toast('同期に失敗しました'); }
+  syncing=false; $('#btnSync').disabled=false;
+}
+function autoSync(){ if(token && Date.now()<tokenExp) sync(false); }
+$('#btnSync').onclick = ()=>sync(true);
+$('#btnSyncNow').onclick = ()=>sync(true);
+$('#btnSaveClient').onclick = ()=>{ const v=$('#clientId').value.trim(); if(!v){toast('クライアントIDを入力してください');return;} localStorage.setItem('bssm_client',v); localStorage.removeItem('bssm_signed'); token=null; sync(true); };
+$('#btnLogout').onclick = ()=>{ if(token && window.google) google.accounts.oauth2.revoke(token,()=>{}); token=null; localStorage.removeItem('bssm_signed'); setDot(); $('#syncStatus').textContent='ログアウトしました'; };
+
+/* ================= 設定・バックアップ ================= */
+$('#btnSettings').onclick = ()=>{ $('#clientId').value = localStorage.getItem('bssm_client')||''; show('vSettings'); };
+$('#btnCloseSettings').onclick = ()=>show('vList');
+function download(name, data, type){ const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([data],{type})); a.download=name; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),5000); }
+const today = ()=>new Date().toISOString().slice(0,10);
+$('#btnExportJson').onclick = async()=>{ const all=(await dbAll()).filter(c=>!c.deleted).map(c=>{const o={...c}; delete o._s; delete o.driveId; return o;});
+  download(`BSS名刺_バックアップ_${today()}.json`, JSON.stringify({app:'bss-meishi',version:1,cards:all}), 'application/json'); };
+$('#btnImportJson').onclick = ()=>$('#jsonIn').click();
+$('#jsonIn').onchange = async e=>{
+  const f=e.target.files[0]; e.target.value=''; if(!f) return;
+  try{ const j=JSON.parse(await f.text()); let n=0;
+    for(const c of (j.cards||[])){ const ex=await dbGet(c.id); if(!ex || (ex.updatedAt||0)<(c.updatedAt||0)){ c.updatedAt=Date.now(); if(ex) c.driveId=ex.driveId; await dbPut(c); n++; } }
+    await reload(); $('#dataStatus').textContent=`${n}件を復元しました`; autoSync();
+  }catch(err){ $('#dataStatus').textContent='復元に失敗しました: '+err.message; }
+};
+const CSV_COLS = ['company','dept','title','name','kana','tel','mobile','fax','email','url','zip','address','metDate','tags','memo'];
+function csvCell(v){ v=(v||'').toString(); return /[",\n\r]/.test(v) ? '"'+v.replace(/"/g,'""')+'"' : v; }
+$('#btnExportCsv').onclick = async()=>{
+  const all=(await dbAll()).filter(c=>!c.deleted);
+  const csv = '﻿' + [CSV_COLS.map(k=>LABELS[k]).join(','), ...all.map(c=>CSV_COLS.map(k=>csvCell(c[k])).join(','))].join('\r\n');
+  download(`BSS名刺_${today()}.csv`, csv, 'text/csv');
+};
+function parseCSV(t){
+  const rows=[]; let row=[], v='', q=false;
+  for(let i=0;i<t.length;i++){ const ch=t[i];
+    if(q){ if(ch==='"'){ if(t[i+1]==='"'){v+='"';i++;} else q=false; } else v+=ch; }
+    else if(ch==='"') q=true; else if(ch===','){ row.push(v); v=''; }
+    else if(ch==='\n'||ch==='\r'){ if(ch==='\r'&&t[i+1]==='\n') i++; row.push(v); rows.push(row); row=[]; v=''; }
+    else v+=ch; }
+  if(v||row.length){ row.push(v); rows.push(row); }
+  return rows.filter(r=>r.some(x=>x.trim()));
+}
+function mapHeader(h){
+  h = h.normalize('NFKC').replace(/\s/g,'').toLowerCase();
+  if(/よみ|ふりがな|フリガナ|カナ|kana/.test(h)) return 'kana';
+  if(/会社|企業|company|組織/.test(h)) return 'company';
+  if(/部署|部門|department|所属/.test(h)) return 'dept';
+  if(/役職|肩書|title/.test(h)) return 'title';
+  if(/fax|ファクス|ファックス/.test(h)) return 'fax';
+  if(/携帯|mobile|モバイル/.test(h)) return 'mobile';
+  if(/tel|電話|phone/.test(h)) return 'tel';
+  if(/mail|メール/.test(h)) return 'email';
+  if(/url|ウェブ|web|ホームページ|hp/.test(h)) return 'url';
+  if(/郵便|〒|zip|postal/.test(h)) return 'zip';
+  if(/住所|address|所在地/.test(h)) return 'address';
+  if(/交換日|名刺交換|日付|date/.test(h)) return 'metDate';
+  if(/タグ|tag/.test(h)) return 'tags';
+  if(/メモ|memo|備考|note/.test(h)) return 'memo';
+  if(/姓$|^姓|lastname|familyname/.test(h)) return 'last';
+  if(/名$|^名|firstname|givenname/.test(h) && !/氏名|会社名/.test(h)) return 'first';
+  if(/氏名|名前|name/.test(h)) return 'name';
+  return null;
+}
+$('#btnImportCsv').onclick = ()=>$('#csvIn').click();
+$('#csvIn').onchange = async e=>{
+  const f=e.target.files[0]; e.target.value=''; if(!f) return;
+  const buf = await f.arrayBuffer();
+  let text = new TextDecoder('utf-8').decode(buf);
+  if(text.includes('�')) text = new TextDecoder('shift_jis').decode(buf);
+  text = text.replace(/^﻿/,'');
+  const rows = parseCSV(text); if(rows.length<2){ $('#dataStatus').textContent='データがありません'; return; }
+  const map = rows[0].map(mapHeader); let n=0; const now=Date.now();
+  for(const r of rows.slice(1)){
+    const c = {id:uid(), createdAt:now+n, updatedAt:now+n};
+    let last='', first='';
+    r.forEach((v,i)=>{ const k=map[i]; v=(v||'').trim(); if(!k||!v) return;
+      if(k==='last') last=v; else if(k==='first') first=v; else if(!c[k]) c[k]=v; else if(k==='tel'&&!c.mobile && /^0[789]0/.test(v.replace(/\D/g,''))) c.mobile=v; });
+    if(!c.name && (last||first)) c.name = [last,first].filter(Boolean).join(' ');
+    if(c.metDate){ const dm = c.metDate.normalize('NFKC').match(/(\d{4})\D+(\d{1,2})\D+(\d{1,2})/); c.metDate = dm ? `${dm[1]}-${dm[2].padStart(2,'0')}-${dm[3].padStart(2,'0')}` : ''; }
+    if(!c.name && !c.company) continue;
+    await dbPut(c); n++;
+  }
+  await reload(); $('#dataStatus').textContent = `${n}件を取り込みました`; autoSync();
+};
+
+/* ================= 起動 ================= */
+(async()=>{
+  await openDB(); await reload(); setDot();
+  if('serviceWorker' in navigator && location.protocol!=='file:') navigator.serviceWorker.register('sw.js').catch(()=>{});
+})();
+</script>
+</body>
+</html>
