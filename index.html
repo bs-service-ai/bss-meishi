@@ -808,7 +808,11 @@ function authErrMsg(){
   return m[lastAuthErr] || ('ログインできませんでした(コード: '+(lastAuthErr||'不明')+')。表示されたコードをお知らせください。');
 }
 async function gapi(url, opt={}){
-  const r = await fetch(url, Object.assign({}, opt, {headers:Object.assign({Authorization:'Bearer '+token}, opt.headers||{})}));
+  const ac = new AbortController(); const tm = setTimeout(()=>ac.abort(), 90000);
+  let r;
+  try{ r = await fetch(url, Object.assign({signal:ac.signal}, opt, {headers:Object.assign({Authorization:'Bearer '+token}, opt.headers||{})})); }
+  catch(e){ throw new Error(e.name==='AbortError' ? '通信がタイムアウトしました。電波の良い場所でもう一度「同期」を押してください' : '通信エラー: '+e.message); }
+  finally{ clearTimeout(tm); }
   if(!r.ok) throw new Error('Drive '+r.status+' '+(await r.text()).slice(0,200));
   return r;
 }
@@ -844,17 +848,16 @@ async function sync(interactive){
       const rU = +(f.appProperties&&f.appProperties.updatedAt||0);
       const l = lmap.get(cid);
       if(!l || (l.updatedAt||0) < rU){
+        st.textContent = `同期中… 受信 ${down+1}件目`;
         const c = await (await gapi(`https://www.googleapis.com/drive/v3/files/${f.id}?alt=media`)).json();
         c.driveId = f.id; await dbPut(c); down++;
       }else if(l && !l.driveId){ l.driveId=f.id; await dbPut(l); }
       if(l) l._remoteU = rU;
       lmap.delete(cid); if(l) l._seen=true;
     }
-    for(const l of local){
-      let need;
-      if(l._seen) need = (l.updatedAt||0) > (l._remoteU||0);
-      else need = !l.deleted;            // ドライブに無い → 新規送信(削除済みは送らない)
-      if(!need) continue;
+    const toUp = local.filter(l=> l._seen ? (l.updatedAt||0) > (l._remoteU||0) : !l.deleted);
+    for(const l of toUp){
+      st.textContent = `同期中… 送信 ${up+1} / ${toUp.length}件(画像付きのため1件数秒かかります。途中で閉じても次回続きから送ります)`;
       const cur = await dbGet(l.id);
       if(!l._seen) delete cur.driveId;   // ドライブ側で消えていた場合は作り直す
       cur.driveId = await upload(cur); await dbPut(cur); up++;
