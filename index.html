@@ -218,10 +218,14 @@ pre.ocr{white-space:pre-wrap;background:#120c08;border:1px solid var(--line);bor
       <div class="actions" style="justify-content:flex-start">
         <button class="btn primary" id="btnBatchPick">ファイルを選ぶ(複数可)</button>
         <label class="chk help" style="display:inline-flex;gap:4px;align-items:center"><input type="checkbox" id="batchVert">すべて縦書きとして読む</label>
+        <button class="btn primary" id="btnBatchResume" hidden>▶ ログインを更新して続ける</button>
         <button class="btn danger" id="btnBatchStop" disabled>中止</button>
         <button class="btn" id="btnBatchClose">← 一覧へ</button>
       </div>
       <div class="progress" id="batchProg" style="display:block"><div></div></div>
+      <div class="actions" style="justify-content:flex-start;margin-top:4px">
+        <button class="btn small" id="btnApplyHint">登録済みの「要確認」の名刺に、ファイル名の会社名・氏名を反映する</button>
+      </div>
       <p class="status" id="batchStatus">ファイルを選んでください。この画面に複数のファイルをドラッグ＆ドロップしても始められます。</p>
       <pre class="ocr" id="batchLog" style="max-height:340px"></pre>
     </div>
@@ -421,6 +425,17 @@ function mergeFields(front, back){
   }
   return r;
 }
+/** ScanSnap のファイル名「会社名_氏名.pdf」から会社名・氏名を取り出す */
+function hintFromFileName(fname){
+  let b = (fname||'').normalize('NFKC').replace(/\.[^.]+$/,'').replace(/\s*\(\d+\)$/,'').trim();
+  if(!b.includes('_')) return null;
+  if(/^(\d{6,}|名刺|scan|image|img|doc)/i.test(b)) return null;
+  const i = b.lastIndexOf('_');
+  const company = b.slice(0,i).replace(/_/g,' ').trim(), name = b.slice(i+1).trim();
+  if(/^\d+$/.test(name) || /\d{6,}/.test(name)) return null;
+  if(!company && !name) return null;
+  return {company, name};
+}
 /* ================= EXTRACT-END ================= */
 
 /* ================= DB (IndexedDB) ================= */
@@ -595,6 +610,10 @@ async function handleFiles(files, forceSide){
   const urls=[];
   for(const f of files){
     try{
+      const hint = hintFromFileName(f.name);
+      if(hint){ edit.hint = hint;
+        const ci=$('#form [data-k="company"]'), ni=$('#form [data-k="name"]');
+        if(hint.company && !ci.value) ci.value = hint.company; if(hint.name && !ni.value) ni.value = hint.name; }
       if(f.type==='application/pdf' || /\.pdf$/i.test(f.name)){ $('#ocrStatus').textContent='PDFを読み込み中…'; urls.push(...await pdfToImages(f)); $('#ocrStatus').textContent=''; }
       else urls.push(await fileToDataURL(f));
     }catch(err){ toast('読み込めませんでした: '+f.name); console.error(err); }
@@ -708,6 +727,7 @@ $('#btnOcr').onclick = async()=>{
     const f = res.front ? extractFields(res.front.lines) : null;
     const b = res.back ? extractFields(res.back.lines) : null;
     const m = f ? mergeFields(f,b) : mergeFields(b||{}, null);
+    if(edit.hint){ if(edit.hint.company) m.company = edit.hint.company; if(edit.hint.name) m.name = edit.hint.name; }
     const overwrite = !edit.orig || confirm('読み取った内容で入力欄を上書きしますか?\n(キャンセル＝空欄だけ埋める)');
     for(const inp of document.querySelectorAll('#form [data-k]')){
       const k = inp.dataset.k; if(!(k in m)) continue;
@@ -725,10 +745,33 @@ let batchRunning=false, batchStopReq=false;
 $('#btnBatch').onclick = ()=>{ if(!batchRunning){ $('#batchLog').textContent=''; $('#batchProg').firstElementChild.style.width='0'; } show('vBatch'); };
 $('#btnBatchClose').onclick = ()=>show('vList');
 $('#btnBatchPick').onclick = ()=>$('#batchIn').click();
-$('#btnBatchStop').onclick = ()=>{ batchStopReq=true; $('#batchStatus').textContent='中止しています(今の1件が終わると止まります)…'; };
+function stopHandler(){ batchStopReq=true; $('#batchStatus').textContent='中止しています(今の1件が終わると止まります)…'; }
+$('#btnBatchStop').onclick = stopHandler;
 $('#batchIn').onchange = e=>{ const f=[...e.target.files]; e.target.value=''; runBatch(f); };
 $('#vBatch').addEventListener('dragover', e=>e.preventDefault());
 $('#vBatch').addEventListener('drop', e=>{ e.preventDefault(); runBatch([...e.dataTransfer.files]); });
+$('#btnApplyHint').onclick = async()=>{
+  const all = (await dbAll()).filter(c=>!c.deleted && c.srcName && /要確認/.test(c.tags||''));
+  let n=0; const now=Date.now();
+  for(const c of all){
+    const h = hintFromFileName(c.srcName); if(!h) continue;
+    let ch=false;
+    if(h.company && c.company!==h.company){ c.company=h.company; ch=true; }
+    if(h.name && c.name!==h.name){ c.name=h.name; ch=true; }
+    if(ch){ c.updatedAt=now; delete c._s; await dbPut(c); n++; }
+  }
+  await reload(); blog(`✔ ファイル名の会社名・氏名を${n}件に反映しました`); toast(`${n}件に反映しました`); autoSync();
+};
+function waitResume(i, n){
+  return new Promise(res=>{
+    const b = $('#btnBatchResume'); b.hidden=false;
+    $('#batchStatus').textContent = `⏸ 一時停止中(${i} / ${n}件 完了)。Googleのログインの有効期限が近いため、「▶ ログインを更新して続ける」を押してください。`;
+    blog('⏸ ログインの更新待ちで一時停止しました');
+    toast('一括登録を一時停止しました。「ログインを更新して続ける」を押してください', 6000);
+    b.onclick = async()=>{ b.hidden=true; $('#btnBatchStop').onclick = stopHandler; token=null; const t = await getToken(true); if(t) blog('▶ 再開しました'); else blog('✖ '+authErrMsg()); res(!!t); };
+    $('#btnBatchStop').onclick = ()=>{ batchStopReq=true; b.hidden=true; res(false); };
+  });
+}
 function blog(m){ const l=$('#batchLog'); l.textContent += m+'\n'; l.scrollTop=l.scrollHeight; }
 async function runBatch(files){
   if(batchRunning) return;
@@ -748,6 +791,11 @@ async function runBatch(files){
   for(let i=0;i<files.length;i++){
     if(batchStopReq){ blog('■ 中止しました'); break; }
     const f=files[i];
+    // Googleのログインは約1時間で切れるため、切れる前に一時停止してボタンで更新してもらう
+    if(ocrMode()==='drive' && (!token || Date.now() > tokenExp - 5*60*1000) && !existing.has(f.name)){
+      const ok2 = await waitResume(i, files.length);
+      if(!ok2){ blog('■ ログインを更新できなかったため中止しました。もう一度「ファイルを選ぶ」で同じファイルを選ぶと、続きから登録します'); break; }
+    }
     const eta = i ? Math.round((Date.now()-t0)/i*(files.length-i)/1000) : 0;
     $('#batchStatus').textContent = `${i+1} / ${files.length} 件目を処理中: ${f.name}` + (eta? `(残り約${eta>=60?Math.round(eta/60)+'分':eta+'秒'})`:'');
     progBase=i/files.length; progSpan=1/files.length;
@@ -770,6 +818,8 @@ async function runBatch(files){
       }
       const fx = extractFields(res.front.lines);
       const m = mergeFields(fx, res.back ? extractFields(res.back.lines) : null);
+      const hint = hintFromFileName(f.name);
+      if(hint){ if(hint.company) m.company = hint.company; if(hint.name) m.name = hint.name; }
       const now=Date.now();
       const c = Object.assign({id:uid(), createdAt:now, updatedAt:now, front, back, srcName:f.name,
         metDate: new Date(f.lastModified||now).toISOString().slice(0,10), tags:'要確認', memo:'', kana:''}, m);
