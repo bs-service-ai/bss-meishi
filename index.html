@@ -652,7 +652,7 @@ async function prepForOcr(src){
 function ocrMode(){ return localStorage.getItem('bssm_ocr') || 'drive'; }
 /** Googleドライブの文字認識(無料)で読み取る。一時ファイルは読み取り後すぐ削除 */
 async function driveOcr(src){
-  if(!await getToken(true)) throw new Error('Googleにログインできませんでした(設定でクライアントIDを確認してください)');
+  if(!await getToken(true)) throw new Error(localStorage.getItem('bssm_client') ? authErrMsg() : '設定でクライアントIDを入力してください');
   if(!tokenHasFile) throw new Error('Googleドライブのファイルへのアクセスが許可されていません。設定で「ログアウト」→「保存してログイン」をやり直し、すべて許可してください');
   const blob = await (await fetch(src)).blob();
   const bd='bssmocr'+Math.random().toString(36).slice(2);
@@ -782,14 +782,30 @@ async function ensureGis(){ if(!gisReady) gisReady = loadScript('https://account
 async function getToken(interactive){
   if(token && Date.now()<tokenExp-60000) return token;
   const cid = localStorage.getItem('bssm_client'); if(!cid){ if(interactive){ toast('設定でクライアントIDを入力してください'); show('vSettings'); } return null; }
-  await ensureGis();
+  lastAuthErr='';
+  try{ await ensureGis(); }catch(e){ lastAuthErr='gis_load'; return null; }
+  if(interactive) authStatus('Googleのログイン画面を開いています…(別ウィンドウを確認してください)');
   return new Promise(res=>{
+    const to = setTimeout(()=>{ lastAuthErr = lastAuthErr||'timeout'; res(null); }, 180000);
+    const done = v=>{ clearTimeout(to); res(v); };
     tokenClient = google.accounts.oauth2.initTokenClient({client_id:cid, scope:SCOPE,
       callback: r=>{ if(r.access_token){ token=r.access_token; tokenExp=Date.now()+(r.expires_in||3600)*1000; localStorage.setItem('bssm_signed','1'); localStorage.setItem('bssm_scopev',SCOPE_V);
-        tokenHasFile = google.accounts.oauth2.hasGrantedAllScopes(r,'https://www.googleapis.com/auth/drive.file'); setDot(); res(token);} else res(null); },
-      error_callback: ()=>res(null)});
+        tokenHasFile = google.accounts.oauth2.hasGrantedAllScopes(r,'https://www.googleapis.com/auth/drive.file'); setDot(); done(token);} else { lastAuthErr = r.error||'unknown'; done(null); } },
+      error_callback: e=>{ lastAuthErr = (e&&e.type)||'unknown'; done(null); }});
     tokenClient.requestAccessToken({prompt: (localStorage.getItem('bssm_signed') && localStorage.getItem('bssm_scopev')===SCOPE_V) ? '' : 'consent'});
   });
+}
+let lastAuthErr='';
+function authStatus(m){ const st=$('#syncStatus'); if(st) st.textContent=m; }
+function authErrMsg(){
+  const m = {
+    popup_failed_to_open:'ログイン画面を開けませんでした。ポップアップがブロックされています。アドレスバー右端(またはアプリ右上の︙)に出るブロックのマークを押し、「常に許可」を選んでから、もう一度「保存してログイン」を押してください。',
+    popup_closed:'ログイン画面が途中で閉じられました。もう一度「保存してログイン」を押し、最後まで進めてください。',
+    access_denied:'アクセスが許可されませんでした。もう一度「保存してログイン」を押し、許可の画面で「すべて選択」にチェックを入れて「続行」を押してください。',
+    gis_load:'Googleのログイン部品を読み込めませんでした。インターネット接続を確認してください。',
+    timeout:'ログインの応答がありませんでした。ログイン画面が他のウィンドウの後ろに隠れていないか確認し、もう一度お試しください。',
+  };
+  return m[lastAuthErr] || ('ログインできませんでした(コード: '+(lastAuthErr||'不明')+')。表示されたコードをお知らせください。');
 }
 async function gapi(url, opt={}){
   const r = await fetch(url, Object.assign({}, opt, {headers:Object.assign({Authorization:'Bearer '+token}, opt.headers||{})}));
@@ -817,7 +833,7 @@ async function upload(c){
 }
 async function sync(interactive){
   if(syncing) return;
-  if(!await getToken(interactive)) return;
+  if(!await getToken(interactive)){ if(interactive && localStorage.getItem('bssm_client')){ authStatus('✖ '+authErrMsg()); toast('ログインできませんでした。設定画面の表示を確認してください',4000); } return; }
   syncing=true; const st=$('#syncStatus'); st.textContent='同期中…'; $('#btnSync').disabled=true;
   try{
     const remote = await listRemote();
@@ -934,6 +950,7 @@ $('#csvIn').onchange = async e=>{
 /* ================= 起動 ================= */
 (async()=>{
   await openDB(); await reload(); setDot();
+  if(localStorage.getItem('bssm_client')) ensureGis().catch(()=>{});  // ログイン部品を先に読み込んでおく
   if('serviceWorker' in navigator && location.protocol!=='file:') navigator.serviceWorker.register('sw.js').catch(()=>{});
 })();
 </script>
