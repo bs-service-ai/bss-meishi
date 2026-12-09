@@ -112,7 +112,10 @@ pre.ocr{white-space:pre-wrap;background:#120c08;border:1px solid var(--line);bor
 <main>
   <!-- 一覧 -->
   <section class="view on" id="vList">
-    <div class="count" id="count"></div>
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px">
+      <div class="count" id="count" style="margin:0"></div>
+      <button class="btn small danger" id="btnBulkDel" hidden>表示中の名刺をまとめて削除</button>
+    </div>
     <div class="grid" id="grid"></div>
   </section>
 
@@ -472,6 +475,8 @@ function renderList(){
   if(sort==='name') list.sort((a,b)=>coll.compare(a.kana||a.name||'ん',b.kana||b.name||'ん'));
   const total = cards.filter(c=>!c.deleted).length;
   $('#count').textContent = nterms.length ? `${list.length}件 / 全${total}件` : `全${total}件`;
+  shownIds = list.map(c=>c.id);
+  const bd = $('#btnBulkDel'); bd.hidden = !(nterms.length && list.length); bd.textContent = `表示中の${list.length}件をまとめて削除`;
   const g = $('#grid');
   if(!list.length){ g.innerHTML = `<div class="empty">${total? '該当する名刺がありません' : '「＋ 名刺を登録」から最初の名刺を登録してください'}</div>`; return; }
   g.innerHTML = list.slice(0,500).map(c=>`
@@ -485,7 +490,16 @@ function renderList(){
       </div>
     </div>`).join('');
 }
+let shownIds = [];
 $('#q').addEventListener('input', renderList);
+$('#btnBulkDel').onclick = async()=>{
+  const ids = shownIds.slice(); if(!ids.length) return;
+  if(!confirm(`検索「${$('#q').value}」で表示中の ${ids.length}件 の名刺を削除します。\n同期している他の端末からも削除され、元に戻せません。よろしいですか?`)) return;
+  if(prompt(`確認のため、削除する件数「${ids.length}」を半角数字で入力してください`) !== String(ids.length)){ toast('件数が一致しないため中止しました'); return; }
+  const now = Date.now();
+  for(const id of ids){ const c = await dbGet(id); if(c) await dbPut({id:c.id, driveId:c.driveId, deleted:true, updatedAt:now}); }
+  $('#q').value=''; await reload(); toast(`${ids.length}件を削除しました`); autoSync();
+};
 $('#sort').addEventListener('change', renderList);
 $('#grid').addEventListener('click', e=>{ const c = e.target.closest('.card'); if(c) openDetail(c.dataset.id); });
 
