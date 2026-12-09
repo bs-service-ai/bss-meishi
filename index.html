@@ -96,6 +96,7 @@ pre.ocr{white-space:pre-wrap;background:#120c08;border:1px solid var(--line);bor
     <h1><span class="gear">⚙</span> BSS 名刺管理</h1>
     <button class="btn primary" id="btnNew">＋ 名刺を登録</button>
     <button class="btn" id="btnSync"><span class="syncdot" id="syncDot"></span>同期</button>
+    <button class="btn" id="btnBatch">一括登録</button>
     <button class="btn" id="btnSettings">設定</button>
   </div>
   <div class="search" id="searchBar">
@@ -201,6 +202,28 @@ pre.ocr{white-space:pre-wrap;background:#120c08;border:1px solid var(--line);bor
     </div>
   </section>
 
+  <!-- 一括登録 -->
+  <section class="view" id="vBatch">
+    <div class="panel">
+      <h2>一括登録</h2>
+      <p class="help">
+        ScanSnapで保存したPDF(名刺1枚＝1ファイル、1ページ目＝表・2ページ目＝裏)をまとめて選ぶと、1件ずつ文字を読み取って自動で登録します。<br>
+        画像ファイル(JPEGなど)は1ファイル＝1枚(表面のみ)として登録します。<br>
+        登録した名刺にはタグ「<b>要確認</b>」が付きます。検索欄に「要確認」と入れると一覧でき、確認・修正したらタグを消してください。<br>
+        同じファイル名の名刺がすでに登録されている場合は、二重登録を防ぐため飛ばします。
+      </p>
+      <div class="actions" style="justify-content:flex-start">
+        <button class="btn primary" id="btnBatchPick">ファイルを選ぶ(複数可)</button>
+        <label class="chk help" style="display:inline-flex;gap:4px;align-items:center"><input type="checkbox" id="batchVert">すべて縦書きとして読む</label>
+        <button class="btn danger" id="btnBatchStop" disabled>中止</button>
+        <button class="btn" id="btnBatchClose">← 一覧へ</button>
+      </div>
+      <div class="progress" id="batchProg" style="display:block"><div></div></div>
+      <p class="status" id="batchStatus">ファイルを選んでください。この画面に複数のファイルをドラッグ＆ドロップしても始められます。</p>
+      <pre class="ocr" id="batchLog" style="max-height:340px"></pre>
+    </div>
+  </section>
+
   <!-- 設定 -->
   <section class="view" id="vSettings">
     <div class="panel">
@@ -243,6 +266,7 @@ pre.ocr{white-space:pre-wrap;background:#120c08;border:1px solid var(--line);bor
 <div class="toast" id="toast"></div>
 <input type="file" id="fileIn" accept="image/*,application/pdf" multiple hidden>
 <input type="file" id="camIn" accept="image/*" capture="environment" hidden>
+<input type="file" id="batchIn" accept="image/*,application/pdf" multiple hidden>
 <input type="file" id="jsonIn" accept="application/json,.json" hidden>
 <input type="file" id="csvIn" accept=".csv,text/csv" hidden>
 
@@ -590,7 +614,7 @@ async function getWorker(vert){
   return workers[key];
 }
 let progBase=0, progSpan=1;
-function setProg(p){ $('#ocrProg').firstElementChild.style.width = Math.round((progBase+p*progSpan)*100)+'%'; }
+let setProg = p=>{ $('#ocrProg').firstElementChild.style.width = Math.round((progBase+p*progSpan)*100)+'%'; };
 async function prepForOcr(src){
   // 拡大・グレースケール化
   const img = await loadImg(src);
@@ -634,6 +658,69 @@ $('#btnOcr').onclick = async()=>{
   }catch(err){ console.error(err); $('#ocrStatus').textContent='読み取りに失敗しました(初回はネット接続が必要です): '+err.message; }
   btn.disabled=false; setTimeout(()=>$('#ocrProg').style.display='none',800);
 };
+
+/* ================= 一括登録 ================= */
+let batchRunning=false, batchStopReq=false;
+$('#btnBatch').onclick = ()=>{ if(!batchRunning){ $('#batchLog').textContent=''; $('#batchProg').firstElementChild.style.width='0'; } show('vBatch'); };
+$('#btnBatchClose').onclick = ()=>show('vList');
+$('#btnBatchPick').onclick = ()=>$('#batchIn').click();
+$('#btnBatchStop').onclick = ()=>{ batchStopReq=true; $('#batchStatus').textContent='中止しています(今の1件が終わると止まります)…'; };
+$('#batchIn').onchange = e=>{ const f=[...e.target.files]; e.target.value=''; runBatch(f); };
+$('#vBatch').addEventListener('dragover', e=>e.preventDefault());
+$('#vBatch').addEventListener('drop', e=>{ e.preventDefault(); runBatch([...e.dataTransfer.files]); });
+function blog(m){ const l=$('#batchLog'); l.textContent += m+'\n'; l.scrollTop=l.scrollHeight; }
+async function runBatch(files){
+  if(batchRunning) return;
+  files = files.filter(f=>/pdf$/i.test(f.type)||/\.pdf$/i.test(f.name)||/^image\//.test(f.type))
+               .sort((a,b)=>a.name.localeCompare(b.name,'ja',{numeric:true}));
+  if(!files.length){ toast('PDFか画像ファイルを選んでください'); return; }
+  batchRunning=true; batchStopReq=false;
+  $('#btnBatchPick').disabled=true; $('#btnBatchStop').disabled=false; $('#btnBatch').disabled=true;
+  const vert = $('#batchVert').checked;
+  const existing = new Set((await dbAll()).filter(c=>!c.deleted && c.srcName).map(c=>c.srcName));
+  let ok=0, skip=0, ng=0; const t0=Date.now();
+  blog(`▼ ${files.length}件の一括登録を開始 (${new Date().toLocaleTimeString()})`);
+  for(let i=0;i<files.length;i++){
+    if(batchStopReq){ blog('■ 中止しました'); break; }
+    const f=files[i];
+    const eta = i ? Math.round((Date.now()-t0)/i*(files.length-i)/1000) : 0;
+    $('#batchStatus').textContent = `${i+1} / ${files.length} 件目を処理中: ${f.name}` + (eta? `(残り約${eta>=60?Math.round(eta/60)+'分':eta+'秒'})`:'');
+    progBase=i/files.length; progSpan=1/files.length;
+    const setP = p=>{ $('#batchProg').firstElementChild.style.width = Math.round((progBase+p*progSpan)*100)+'%'; };
+    setP(0);
+    if(existing.has(f.name)){ blog(`- 飛ばしました(登録済み): ${f.name}`); skip++; continue; }
+    try{
+      let urls;
+      if(/pdf$/i.test(f.type)||/\.pdf$/i.test(f.name)) urls = await pdfToImages(f);
+      else urls = [await fileToDataURL(f)];
+      const front = await resizeDataURL(urls[0],2000,0.9);
+      const back = urls[1] ? await resizeDataURL(urls[1],2000,0.9) : null;
+      const sides = {front, back};
+      const res={};
+      for(const sd of ['front','back']){
+        if(!sides[sd]) continue;
+        const r0 = (sd==='front')?0:0.5, span = back?0.5:1;
+        const oldSet = setProg; setProg = p=>setP(r0+p*span);
+        try{ res[sd] = await ocrSide(sides[sd], vert); } finally { setProg = oldSet; }
+      }
+      const fx = extractFields(res.front.lines);
+      const m = mergeFields(fx, res.back ? extractFields(res.back.lines) : null);
+      const now=Date.now();
+      const c = Object.assign({id:uid(), createdAt:now, updatedAt:now, front, back, srcName:f.name,
+        metDate: new Date(f.lastModified||now).toISOString().slice(0,10), tags:'要確認', memo:'', kana:''}, m);
+      c.ocrText = [res.front?'【表面】\n'+res.front.text:'', res.back?'【裏面】\n'+res.back.text:''].filter(Boolean).join('\n\n');
+      c.thumb = await resizeDataURL(front,360,0.7);
+      await dbPut(c); existing.add(f.name); ok++;
+      blog(`✔ ${f.name} → ${[c.company,c.name].filter(Boolean).join(' ') || '(会社名・氏名を読み取れず)'}`);
+    }catch(err){ console.error(err); ng++; blog(`✖ 失敗: ${f.name} (${err.message})`); }
+  }
+  $('#batchProg').firstElementChild.style.width='100%';
+  const msg = `完了: 登録${ok}件・飛ばし${skip}件・失敗${ng}件`;
+  $('#batchStatus').textContent = msg + '。一覧の検索欄に「要確認」と入れて内容を確認してください。';
+  blog('▲ '+msg);
+  batchRunning=false; $('#btnBatchPick').disabled=false; $('#btnBatchStop').disabled=true; $('#btnBatch').disabled=false;
+  await reload(); autoSync();
+}
 
 /* ================= Googleドライブ同期 (appDataFolder) ================= */
 const SCOPE='https://www.googleapis.com/auth/drive.appdata';
