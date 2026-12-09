@@ -254,9 +254,15 @@ pre.ocr{white-space:pre-wrap;background:#120c08;border:1px solid var(--line);bor
       <p class="status" id="dataStatus"></p>
     </div>
     <div class="panel">
-      <h2>読み取りについて</h2>
-      <p class="help">文字の読み取りはこの端末の中だけで行い、画像を外部に送信しません。初回だけ日本語の読み取りデータ(数MB)をダウンロードするため、少し時間がかかります。<br>
-      縦書きの名刺は、その面の「縦書き」にチェックを入れてから読み取ってください。傾いている・横倒しの画像は「回転」で正しい向きにしてから読み取ると精度が上がります。</p>
+      <h2>読み取り方式</h2>
+      <div class="f wide"><label>文字の読み取り方式</label>
+        <select id="ocrMode" style="background:#120c08;border:1px solid var(--line);border-radius:6px;padding:8px;color:var(--ink);width:100%">
+          <option value="drive">Googleドライブで読み取る(高精度・無料・要ログイン)</option>
+          <option value="local">この端末で読み取る(精度低め・オフライン可)</option>
+        </select></div>
+      <p class="help">「Googleドライブで読み取る」は、Googleドライブの文字認識機能(無料)を使います。名刺画像を一時的にご自身のGoogleドライブに置いて文字を読み取り、終わったらすぐ削除します。同期と同じGoogleアカウントを使います。<br>
+      切り替えた直後は、ログイン時に「Googleドライブのファイルへのアクセス」の許可を求められます。「続行」で進めてください。<br>
+      縦書きの名刺や横倒しの画像は、「縦書き」「回転」で正しくしてから読み取ると精度が上がります。</p>
       <div class="actions" style="justify-content:flex-start"><button class="btn" id="btnCloseSettings">← 一覧へ</button></div>
     </div>
   </section>
@@ -284,7 +290,7 @@ const RE_EMAIL = /[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}/;
 const RE_URL = /((https?:\/\/)?(www\.)[A-Za-z0-9.\-]+\.[A-Za-z]{2,}[^\s]*|https?:\/\/[^\s]+)/i;
 const RE_PHONE = /(\+81[\s\-]?)?\(?0\d{1,4}\)?[\s\-‐ー−]?\d{1,4}[\s\-‐ー−]?\d{3,4}/g;
 const RE_ZIP = /〒\s*(\d{3})\s*[\-‐ー−]?\s*(\d{4})|(?:^|\s)(\d{3})[\-‐ー−](\d{4})(?=\s|$)/;
-const RE_COMPANY = /(株式会社|有限会社|合同会社|合資会社|\(株\)|\(有\)|㈱|㈲|協同組合|組合|法人|協会|事務所|商会|商店|工業|製作所|Co\.,?|Inc\.?|Corp|Corporation|Ltd|LLC|K\.K\.)/i;
+const RE_COMPANY = /(^JA[\s　]|ＪＡ|農業協同組合|農協|株式会社|有限会社|合同会社|合資会社|\(株\)|\(有\)|㈱|㈲|協同組合|組合|法人|協会|事務所|商会|商店|工業|製作所|Co\.,?|Inc\.?|Corp|Corporation|Ltd|LLC|K\.K\.)/i;
 const RE_TITLE = /(代表取締役|取締役|代表|社長|副社長|専務|常務|会長|執行役員|理事長|理事|所長|工場長|支店長|店長|部長|次長|課長|係長|主任|主査|リーダー|マネージャー|マネジャー|チーフ|担当|営業|技術|顧問|室長|センター長|CEO|COO|CTO|Manager|Director|President)/;
 const RE_DEPT = /(本部|事業部|部|課|室|グループ|チーム|センター|支店|営業所|出張所|工場|Division|Department|Dept)/;
 const RE_PREF = /(北海道|東京都|大阪府|京都府|..県|...県)/;
@@ -348,7 +354,12 @@ function extractFields(lines){
   const RE_TITLE_HEAD = new RegExp('^((?:[^\\s]{0,12}?(?:'+TW+'))+)\\s*([一-龥々ぁ-んァ-ヶー]{2,6}|[A-Za-z][A-Za-z\\. ]{2,30})$');
   for(const l of rest){
     const t = l.text;
+    // 役職だけの行(例: 代表取締役)
+    if(t.length<=15 && new RegExp('^(?:'+TW+'|CEO|COO|CTO|Manager|Director|President|[\\s・/])+$').test(t)){
+      if(!r.title) r.title = t; continue;
+    }
     const hm = t.match(RE_TITLE_HEAD);
+    if(hm && new RegExp('^(?:'+TW+')+$').test(hm[2])) { if(!r.title) r.title = t; continue; }
     if(hm && t.length <= 30){
       const head = hm[1];
       // 頭の部分を部署と役職に分ける(例: 営業部課長 → 営業部 / 課長)
@@ -363,21 +374,35 @@ function extractFields(lines){
       if(!r.dept) r.dept = t; else cand.push(l);
       continue;
     }
-    if(t.length<=15 && new RegExp('^(?:'+TW+'|CEO|COO|CTO|Manager|Director|President|[\\s・/])+$').test(t)){
-      if(!r.title) r.title = t; continue;
-    }
     cand.push(l);
   }
-  // 氏名: 短い行の中で文字が最も大きい行
+  // 氏名: 文字の大きさ(分かる場合)と、氏名らしさの点数で選ぶ
+  const BIZ = /(営業|事業|販売|サービス|製品|修理|工事|設計|建設|商品|技術|管理|開発|会社|支店|本社|代理店|お客様|専門|取扱|部品|機械|農機|センター|整備|メンテナンス|ストア|ショップ|株|有限|本部|課|部|室|係|様|御中|県|市|町|村)/;
+  const nameScore = t=>{
+    let sc=0; const s=t.replace(/\s/g,'');
+    if(/^[一-龥々]{1,4}[\s　]+[一-龥々ぁ-ん]{1,4}$/.test(t)) sc+=6;      // 山田 太郎
+    else if(/^[一-龥々]{2,6}$/.test(s)) sc+=4;                           // 山田太郎
+    else if(/^[一-龥々]{1,4}[\s　]+[ぁ-んァ-ヶー]{1,6}$/.test(t)) sc+=4;  // 佐藤 ひろみ
+    else if(/^[ァ-ヶー・\s]{3,14}$/.test(t)) sc+=1;
+    else if(/^[A-Z][a-zA-Z\.]+\s+[A-Z][a-zA-Z\.]+$/.test(t)) sc+=1;
+    if(s.length>8) sc-=2;
+    return sc;
+  };
   const nameCand = cand.filter(l=>{
     const s = l.text.replace(/\s/g,'');
-    if(s.length<2 || s.length>12) return false;
-    if(/\d/.test(s)) return false;
+    if(s.length<2 || s.length>14) return false;
+    if(/\d/.test(s) || BIZ.test(s)) return false;
     return new RegExp('^[一-龥々ぁ-んァ-ヶーA-Za-z\\.・]+$').test(s);
   });
   if(nameCand.length){
-    nameCand.sort((a,b)=> (b.h - a.h) || (/[一-龥]/.test(b.text) - /[一-龥]/.test(a.text)));
-    r.name = nameCand[0].text;
+    const useH = nameCand.some(l=>l.h>0);
+    nameCand.forEach(l=>l._sc = nameScore(l.text) + (useH ? 0 : 0));
+    if(useH){
+      const maxH = Math.max(...nameCand.map(l=>l.h));
+      nameCand.forEach(l=>{ l._sc += (l.h/maxH)*5; });
+    }
+    nameCand.sort((a,b)=> b._sc - a._sc);
+    if(nameCand[0]._sc > 0 || useH) r.name = nameCand[0].text;
   }
   return r;
 }
@@ -519,7 +544,7 @@ async function pdfToImages(file){
   const out=[];
   for(let p=1;p<=Math.min(pdf.numPages,2);p++){
     const page = await pdf.getPage(p); const vp0 = page.getViewport({scale:1});
-    const scale = Math.min(4, 2000/Math.max(vp0.width,vp0.height)); const vp = page.getViewport({scale});
+    const scale = Math.min(12, 2400/Math.max(vp0.width,vp0.height)); const vp = page.getViewport({scale});
     const cv=document.createElement('canvas'); cv.width=vp.width; cv.height=vp.height;
     await page.render({canvasContext:cv.getContext('2d'), viewport:vp}).promise;
     out.push(cv.toDataURL('image/jpeg',0.92));
@@ -624,7 +649,29 @@ async function prepForOcr(src){
   for(let i=0;i<a.length;i+=4){ let g=0.299*a[i]+0.587*a[i+1]+0.114*a[i+2]; a[i]=a[i+1]=a[i+2]=g; }
   cx.putImageData(d,0,0); return cv;
 }
+function ocrMode(){ return localStorage.getItem('bssm_ocr') || 'drive'; }
+/** Googleドライブの文字認識(無料)で読み取る。一時ファイルは読み取り後すぐ削除 */
+async function driveOcr(src){
+  if(!await getToken(true)) throw new Error('Googleにログインできませんでした(設定でクライアントIDを確認してください)');
+  if(!tokenHasFile) throw new Error('Googleドライブのファイルへのアクセスが許可されていません。設定で「ログアウト」→「保存してログイン」をやり直し、すべて許可してください');
+  const blob = await (await fetch(src)).blob();
+  const bd='bssmocr'+Math.random().toString(36).slice(2);
+  const meta={name:'bss名刺_読み取り中_'+uid(), mimeType:'application/vnd.google-apps.document'};
+  const body = new Blob([`--${bd}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n--${bd}\r\nContent-Type: ${blob.type||'image/jpeg'}\r\n\r\n`, blob, `\r\n--${bd}--`]);
+  setProg(0.2);
+  const r = await gapi('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&ocrLanguage=ja&fields=id',
+    {method:'POST', headers:{'Content-Type':'multipart/related; boundary='+bd}, body});
+  const id = (await r.json()).id; setProg(0.6);
+  let txt='';
+  try{ txt = await (await gapi(`https://www.googleapis.com/drive/v3/files/${id}/export?mimeType=text/plain`)).text(); }
+  finally{ gapi(`https://www.googleapis.com/drive/v3/files/${id}`,{method:'DELETE'}).catch(()=>{}); }
+  setProg(1);
+  const lines = txt.replace(/^\ufeff/,'').split(/\r?\n/).map(t=>t.trim())
+    .filter(t=>t && !/^[_\-=―─]{3,}$/.test(t)).map(t=>({text:t, h:0}));
+  return {lines, text: lines.map(l=>cleanLine(l.text)).join('\n')};
+}
 async function ocrSide(src, vert){
+  if(ocrMode()==='drive') return driveOcr(src);
   const w = await getWorker(vert);
   const cv = await prepForOcr(src);
   const {data} = await w.recognize(cv);
@@ -677,6 +724,10 @@ async function runBatch(files){
   batchRunning=true; batchStopReq=false;
   $('#btnBatchPick').disabled=true; $('#btnBatchStop').disabled=false; $('#btnBatch').disabled=true;
   const vert = $('#batchVert').checked;
+  if(ocrMode()==='drive' && !await getToken(true)){
+    blog('✖ Googleにログインできなかったため中止しました'); batchRunning=false;
+    $('#btnBatchPick').disabled=false; $('#btnBatchStop').disabled=true; $('#btnBatch').disabled=false; return;
+  }
   const existing = new Set((await dbAll()).filter(c=>!c.deleted && c.srcName).map(c=>c.srcName));
   let ok=0, skip=0, ng=0; const t0=Date.now();
   blog(`▼ ${files.length}件の一括登録を開始 (${new Date().toLocaleTimeString()})`);
@@ -723,8 +774,9 @@ async function runBatch(files){
 }
 
 /* ================= Googleドライブ同期 (appDataFolder) ================= */
-const SCOPE='https://www.googleapis.com/auth/drive.appdata';
-let token=null, tokenExp=0, tokenClient=null, gisReady=null, syncing=false;
+const SCOPE='https://www.googleapis.com/auth/drive.appdata https://www.googleapis.com/auth/drive.file';
+const SCOPE_V='2';
+let tokenHasFile=true, token=null, tokenExp=0, tokenClient=null, gisReady=null, syncing=false;
 function setDot(){ $('#syncDot').classList.toggle('on', !!token && Date.now()<tokenExp); }
 async function ensureGis(){ if(!gisReady) gisReady = loadScript('https://accounts.google.com/gsi/client'); await gisReady; }
 async function getToken(interactive){
@@ -733,9 +785,10 @@ async function getToken(interactive){
   await ensureGis();
   return new Promise(res=>{
     tokenClient = google.accounts.oauth2.initTokenClient({client_id:cid, scope:SCOPE,
-      callback: r=>{ if(r.access_token){ token=r.access_token; tokenExp=Date.now()+(r.expires_in||3600)*1000; localStorage.setItem('bssm_signed','1'); setDot(); res(token);} else res(null); },
+      callback: r=>{ if(r.access_token){ token=r.access_token; tokenExp=Date.now()+(r.expires_in||3600)*1000; localStorage.setItem('bssm_signed','1'); localStorage.setItem('bssm_scopev',SCOPE_V);
+        tokenHasFile = google.accounts.oauth2.hasGrantedAllScopes(r,'https://www.googleapis.com/auth/drive.file'); setDot(); res(token);} else res(null); },
       error_callback: ()=>res(null)});
-    tokenClient.requestAccessToken({prompt: localStorage.getItem('bssm_signed') ? '' : 'consent'});
+    tokenClient.requestAccessToken({prompt: (localStorage.getItem('bssm_signed') && localStorage.getItem('bssm_scopev')===SCOPE_V) ? '' : 'consent'});
   });
 }
 async function gapi(url, opt={}){
@@ -803,7 +856,8 @@ $('#btnSaveClient').onclick = ()=>{ const v=$('#clientId').value.trim(); if(!v){
 $('#btnLogout').onclick = ()=>{ if(token && window.google) google.accounts.oauth2.revoke(token,()=>{}); token=null; localStorage.removeItem('bssm_signed'); setDot(); $('#syncStatus').textContent='ログアウトしました'; };
 
 /* ================= 設定・バックアップ ================= */
-$('#btnSettings').onclick = ()=>{ $('#clientId').value = localStorage.getItem('bssm_client')||''; show('vSettings'); };
+$('#btnSettings').onclick = ()=>{ $('#clientId').value = localStorage.getItem('bssm_client')||''; $('#ocrMode').value = ocrMode(); show('vSettings'); };
+$('#ocrMode').onchange = e=>{ localStorage.setItem('bssm_ocr', e.target.value); toast('読み取り方式を変更しました'); };
 $('#btnCloseSettings').onclick = ()=>show('vList');
 function download(name, data, type){ const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([data],{type})); a.download=name; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),5000); }
 const today = ()=>new Date().toISOString().slice(0,10);
